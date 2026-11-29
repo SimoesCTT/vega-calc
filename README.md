@@ -1,150 +1,103 @@
-# Vega
+# Vega Scientific 1.1.0
 
-> A keystroke-accurate Casio fx-82MS emulator for Android. Kotlin + Jetpack Compose.
+Vega is an Android scientific calculator with a Casio fx-82MS-inspired,
+keystroke-driven interface and a register-based calculation model.
 
-Vega is an Android scientific calculator that behaves like the hardware, not like a parser. It is a two-operand register machine, not an expression evaluator: every key press mutates a small, explicit finite state, and there is no intermediate symbolic expression. This is deliberate. It is the whole point.
+## 1.1.0 changes
 
-    2 + 3 * 4 =   ->   20     (correct — this is what the fx-82MS does)
-                             (not 14 — that's a parser, not an emulator)
+- Tightened strict numeric parsing so an incomplete minus sign (`-`) is rejected instead of being treated as zero; the genuinely empty display remains zero.
+- Reworked decimal-to-DMS rounding to use integer milliarcseconds before decomposition. Rounding now carries correctly across seconds, minutes, and degree boundaries.
+- Expanded engine regression coverage for inverse-trigonometric domains, factorial/reciprocal boundaries, DEG/RAD sine behaviour, and DMS round trips.
+- Retained persistent statistical datasets, the offline User Guide, and the Vega launcher identity.
 
-## What works
+## 1.0.0 changes
 
-### Register machine
-- Two operands, one pending operator, one entry. No infix precedence. `2 + 3 × 4 =` gives 20.
-- `=` repetition: `5 × = = =` gives 625 (constant multiply).
-- Sticky `Math ERROR` on division by zero, negative square root, log of non-positive. Only `AC` recovers.
-- `AC` resets all registers. `DEL` backspaces the current entry only.
+- Persisted one-variable statistics samples and linear-regression point pairs in app preferences so collected data survives app restarts.
+- Added safe decoding for saved numeric datasets; malformed or non-finite entries are ignored rather than loaded into calculations.
+- Bounded each statistics dataset to the latest 5,000 samples/pairs to prevent unbounded preference growth.
+- Extended direct Kotlin engine smoke checks for the statistics mean, regression slope, and sample cap.
+- Retained the offline in-app User Guide and the Vega launcher identity.
 
-### Unary functions (latched — applied on next key)
-- `√`, `x²`, `x³`, `x⁻¹`, `log`, `ln`, `sin`, `cos`, `tan`
-- In DEG mode, trig functions convert via radians.
-- Latched functions apply as soon as the operand is committed (next non-digit key, or `=`).
+## 0.9.0 changes
 
-### SHIFT-latched secondary functions
-| Base | SHIFT → | Behaviour |
-|---|---|---|
-| `x²` | `√` | square root |
-| `x³` | `∛` | cube root |
-| `√` | `∛` | cube root |
-| `log` | `10ˣ` | 10 to the x |
-| `ln` | `eˣ` | e to the x |
-| `sin` | `sin⁻¹` | arcsine (DEG-aware) |
-| `cos` | `cos⁻¹` | arccosine (DEG-aware) |
-| `tan` | `tan⁻¹` | arctangent (DEG-aware) |
-| `x⁻¹` | `x!` | factorial (0 ≤ x ≤ 170, integer) |
-| `^` | `ˣ√` | x-th root: `y SHIFT ^ n =` → y^(1/n) |
-| `nCr` | `nPr` | permutations |
-| `Pol` | `Rec` | polar → rectangular |
-| `a b/c` | `d/c` | mixed ↔ improper fraction |
-| `×10ˣ` | `π` | constant |
-| `Ans` | `e` | constant |
+- Made numeric-entry parsing strict. Incomplete scientific notation (such as `2e`), malformed fractions, zero denominators, invalid DMS values, and non-finite parsed values are rejected instead of silently becoming zero.
+- Invalid numeric input now propagates to the calculator error path when an operation is attempted, preventing incorrect calculations from plausible-looking zero substitutions.
+- Expanded the direct Kotlin engine smoke suite with parser-validity and malformed-input regression checks.
+- Preserved the offline in-app User Guide and new Vega launcher identity from 0.8.0.
+- Advanced the Android version to 0.9.0.
 
-### Two-operand operators
-- `nCr` — combinations: `8 nCr 2 =` → 28
-- `nPr` — permutations (via SHIFT + `nCr`): `8 SHIFT nCr 2 =` → 56
-- `Pol` — polar: `5 Pol 12 =` → 13 (r), θ stored
-- `Rec` — rectangular (via SHIFT + `Pol`)
-- `^` — exponent: `2 ^ 10 =` → 1024
-- `ˣ√` — x-th root (via SHIFT + `^`)
+## 0.8.0 changes
 
-### Fractions
-- `a b/c` converts the current decimal entry to a fraction approximation.
-- `SHIFT a b/c` toggles mixed ↔ improper.
+- Added an in-app User Guide, opened from the HELP control in the calculator header. It explains operation entry, left-to-right evaluation, scientific functions, angle modes, fractions, coordinates, memory, registers, statistics, regression, engineering notation, history, and error recovery.
+- Replaced the previous launcher artwork with a new Vega-themed astronomical calculator icon across legacy density assets and Android adaptive-icon resources.
+- Updated the displayed app name to Vega Scientific and advanced the Android version to 0.8.0.
 
-### Display
-- Two-line LCD: top line shows DEG/RAD indicator, pending accumulator, and status flags (`S` shift, `F` fraction, `f` latched function). Bottom line is the entry, right-aligned monospaced.
-- `MODE` toggles DEG ↔ RAD.
-- 5×8 key matrix matching the fx-82MS physical layout, colour-coded by key class.
+## 0.7.0 changes
 
-## Not implemented
-- SHIFT-latched `a b/c` (mixed ↔ improper) is partially wired but not exercised in the primary test set.
-- Memory keys: `M+`, `M−`, `MR`, `MC`, `STO`, `RCL`.
-- Numeric systems: HEX / OCT / BIN.
-- STAT / EQN / MATRIX modes.
-- `ALPHA` secondary functions.
+- Extracted calculator state, formatting, key handling, and calculation operations
+  from the Compose activity into `CalculatorEngine.kt`.
+- Kept the engine free of Android and Compose dependencies. The Android UI now
+  delegates key transitions to the same engine used by the JVM regression tests.
+- Added JVM unit tests for arithmetic, left-to-right chained operations, repeated
+  equals, division-by-zero errors, AC state preservation, and history bounds.
+- Added `scripts/test-engine.sh` for compiling and running the engine smoke tests
+  directly with `kotlinc`, without launching Android or downloading Gradle.
+- Replaced the old standalone Python calculator simulation with a compatibility
+  launcher that tests the actual production Kotlin engine.
+- Preserved the 0.6.0 calculation history, persistent memory and registers,
+  statistics, regression, DMS, fraction, and engineering-notation workflows.
 
-## Build
+## Calculation model
 
-Requires Gradle 9.1.0+ (AGP 9.0.1 refuses anything older) and JDK 17.
+The engine is keystroke-driven and evaluates chained operations immediately from
+left to right. It is not an algebraic-precedence expression parser: for example,
+`2 + 3 × 4 =` produces `20`, not `14`.
 
-    gradle wrapper --gradle-version 9.1.0 --distribution-type bin
-    ./gradlew assembleDebug
-    adb install -r app/build/outputs/apk/debug/app-debug.apk
+`LAST` recalls the latest successful result; selecting a history row restores that
+result. Neither action reconstructs and re-executes the original key sequence.
 
-### Note on Compose
+## Engine tests
 
-AGP 9.0 embeds the Kotlin compiler, so you do not apply `org.jetbrains.kotlin.android`. You still need the separate `org.jetbrains.kotlin.plugin.compose` plugin (Kotlin 2.0+ requirement), and its version must match the Kotlin version embedded in AGP. AGP 9.0.1 embeds Kotlin 2.2.10, so:
+Run the pure Kotlin engine checks with:
 
-    plugins {
-        id("com.android.application")
-        id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
-    }
+```bash
+./scripts/test-engine.sh
+```
 
-A mismatch produces the compiler-version error you will otherwise see during the first build.
+or use the compatibility entry point:
 
-### Signing
+```bash
+python3 test_calc.py
+```
 
-Release builds need a keystore. Create `keystore.properties` at the project root:
+The smoke checks compile `CalculatorEngine.kt` directly with `kotlinc` and exercise the
+same production key-transition function used by the Android screen. The five JUnit tests are included in the Android test source set; they were not run through Gradle in this environment. The 1.0.0
+release reran all thirteen engine smoke checks successfully and parsed all Android XML
+resource files successfully. They do not
+verify Android packaging, Compose rendering, persistence across process death, or
+device-specific behaviour.
 
-    storePassword=...
-    keyPassword=...
-    keyAlias=vega
-    storeFile=keystore/vega-release.jks
+## Android build
 
-`keystore.properties` and `keystore/` are git-ignored. Back them up separately.
+Open this directory in Android Studio and build the `app` module, or run:
 
-## Stack
+```bash
+./gradlew assembleDebug
+```
 
-| Component | Version |
-|---|---|
-| Android Gradle Plugin | 9.0.1 |
-| Kotlin (embedded in AGP) | 2.2.10 |
-| Compose Compiler plugin | 2.2.10 |
-| Compose BOM | 2025.12.00 |
-| activity-compose | 1.11.0 |
-| compileSdk / targetSdk | 36 |
-| minSdk | 24 |
-| JDK | 17 |
+Android compilation and emulator/device testing must still be performed in an
+Android SDK environment. A 1.1.0 `assembleDebug` attempt could not start because
+the Gradle wrapper could not resolve `services.gradle.org` (`UnknownHostException`).
+This is an environment/network limitation; it is not a successful Android build.
 
-## Design notes
+## Verification status
 
-The calculator state is a single immutable data class:
+- Pure Kotlin engine compilation: verified for this release.
+- Engine smoke tests: verified; see the ten checks above.
+- Gradle Android build: not verified in this environment.
+- Emulator/device runtime: not verified.
+- 0.8.0 UI source and launcher-resource structural checks: verified; Android UI compilation is not verified.
 
-    data class CalcState(
-        val entry: String = "0",
-        val accumulator: Double? = null,
-        val pendingOp: String? = null,
-        val lastOp: String? = null,
-        val lastOperand: Double = 0.0,
-        val ans: Double = 0.0,
-        val degMode: Boolean = true,
-        val freshEntry: Boolean = true,
-        val errorState: Boolean = false,
-        val shiftArmed: Boolean = false,
-        val latchedFn: String? = null,
-        val fractionMode: Boolean = false,
-        val fractionTriple: Triple<Long, Long, Long>? = null,
-        val polarTheta: Double = 0.0
-    )
+## In-app documentation
 
-Every key press is a pure function:
-
-    fun press(state: CalcState, key: String): CalcState
-
-`freshEntry` is the flag that makes `sin` then `5` compute sin(5) rather than appending to the previous result. It is set by `=`, binary operators, `AC`, unary-function application, and SHIFT-latching. It is cleared by digits, `.`, `Ans`, and `×10ˣ`.
-
-`latchedFn` implements the SHIFT-latched function behaviour: pressing SHIFT + a function key arms a function name, and the next time a digit sequence is committed (by `=`, an operator, or another function), the armed function is applied to the accumulated entry.
-
-Because `press` is pure and the state is immutable, the entire calculator is testable against the keystroke contract without touching the UI.
-
-## Name
-
-Vega is the fifth-brightest star in the night sky, and historically the zero point of the photometric magnitude scale — the star against which brightness is measured. That is the role a faithful calculator should play: the reference point, not the convenience.
-
-## Trademark
-
-Casio and fx-82MS are trademarks of Casio Computer Co., Ltd. Vega is an independent emulation and is not affiliated with, endorsed by, or sponsored by Casio.
-
-## License
-
-Source is released under the MIT License. See LICENSE.
+The User Guide is available from the `HELP ?` control in the calculator header. It is bundled with the app and works offline. The guide describes the current key workflows and explicitly documents left-to-right evaluation and the current compatibility limits.

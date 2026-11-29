@@ -1,9 +1,13 @@
 package dev.americosimoes.vega
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,9 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,378 +32,257 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class CalcState(
-    val entry: String = "0",
-    val accumulator: Double? = null,
-    val pendingOp: String? = null,
-    val lastOp: String? = null,
-    val lastOperand: Double = 0.0,
-    val ans: Double = 0.0,
-    val degMode: Boolean = true,
-    val freshEntry: Boolean = true,
-    val errorState: Boolean = false,
-    val shiftArmed: Boolean = false,
-    val latchedFn: String? = null,
-    val fractionMode: Boolean = false,
-    val fractionTriple: Triple<Long, Long, Long>? = null,
-    val polarTheta: Double = 0.0
-)
-
 @Composable
 fun CasioCalcApp() {
-    var state by remember { mutableStateOf(CalcState()) }
-    val bg = Color(0xFF2B2B2B); val lcd = Color(0xFFC8D6A2); val lcdText = Color(0xFF161C10)
-    val keyNum = Color(0xFF3C3C3C); val keyFn = Color(0xFF555555)
-    val keyOp = Color(0xFFE58C2F); val keyAc = Color(0xFFB04040)
-
-    Column(modifier = Modifier.fillMaxSize().background(bg).padding(10.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().height(100.dp)
-            .background(lcd, RoundedCornerShape(4.dp)).padding(8.dp)) {
-            Text(text = buildTopLine(state), fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp, color = lcdText, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            Text(text = state.entry, fontFamily = FontFamily.Monospace,
-                fontSize = 32.sp, color = lcdText, textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth(), maxLines = 1)
-        }
-        Spacer(Modifier.height(10.dp))
-        val rows = listOf(
-            listOf("SHIFT","ALPHA","MODE","ON","DEL"),
-            listOf("x⁻¹","nCr","Pol","x³","+"),
-            listOf("a b/c","√","x²","^","−"),
-            listOf("log","ln","(−)","°′″","×"),
-            listOf("sin","cos","tan","RCL","÷"),
-            listOf("7","8","9","AC","×10ˣ"),
-            listOf("4","5","6","=","Ans"),
-            listOf("1","2","3","0",".")
+    val context = LocalContext.current
+    val registerPrefs = remember {
+        context.getSharedPreferences("vega_registers", Context.MODE_PRIVATE)
+    }
+    var showUserGuide by remember { mutableStateOf(false) }
+    var state by remember {
+        mutableStateOf(
+            CalcState(
+                memory = registerPrefs.getString("memory", "0")?.toDoubleOrNull() ?: 0.0,
+                memorySet = registerPrefs.getBoolean("memory_set", false),
+                variables = listOf("A", "B", "C", "D", "E", "F", "X", "Y")
+                    .mapNotNull { key ->
+                        registerPrefs.getString("var_$key", null)?.toDoubleOrNull()?.let { key to it }
+                    }.toMap(),
+                history = decodeHistory(registerPrefs.getString("history", null)),
+                samples = decodeDoubles(registerPrefs.getString("stat_samples", null)),
+                regressionSamples = decodePairs(registerPrefs.getString("reg_samples", null))
+            )
         )
-        Column(modifier = Modifier.weight(1f)) {
-            rows.forEach { row ->
-                Row(modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    row.forEach { label ->
-                        val isNum = label.firstOrNull()?.isDigit() == true || label == "."
-                        val isOp = label in listOf("+","−","×","÷","=","^")
-                        val isAc = label in listOf("AC","ON")
-                        val color = when { isAc -> keyAc; isOp -> keyOp; isNum -> keyNum; else -> keyFn }
-                        Button(onClick = { state = press(state, label) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = RoundedCornerShape(6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = color),
-                            contentPadding = PaddingValues(0.dp)) {
-                            Text(text = label, color = Color.White,
-                                fontSize = if (label.length > 3) 11.sp else 13.sp, maxLines = 1)
+    }
+    LaunchedEffect(state.memory, state.memorySet, state.variables) {
+        registerPrefs.edit().apply {
+            putString("memory", state.memory.toString())
+            putBoolean("memory_set", state.memorySet)
+            listOf("A", "B", "C", "D", "E", "F", "X", "Y").forEach { key ->
+                val value = state.variables[key]
+                if (value == null) remove("var_$key") else putString("var_$key", value.toString())
+            }
+        }.apply()
+    }
+    LaunchedEffect(state.history) {
+        registerPrefs.edit().putString("history", encodeHistory(state.history)).apply()
+    }
+    LaunchedEffect(state.samples, state.regressionSamples) {
+        registerPrefs.edit()
+            .putString("stat_samples", encodeDoubles(state.samples))
+            .putString("reg_samples", encodePairs(state.regressionSamples))
+            .apply()
+    }
+    val configuration = LocalConfiguration.current
+    val compact = configuration.screenWidthDp < 380
+    val bg = Color(0xFF202321)
+    val body = Color(0xFF343A36)
+    val lcd = Color(0xFFC9D6A6)
+    val lcdText = Color(0xFF172016)
+    val keyNum = Color(0xFF454B47)
+    val keyFn = Color(0xFF626A64)
+    val keyOp = Color(0xFFE18A32)
+    val keyAc = Color(0xFFB94A45)
+    val rows = listOf(
+        listOf("SHIFT", "ALPHA", "MODE", "ON", "DEL"),
+        listOf("x⁻¹", "nCr", "Pol", "x³", "+"),
+        listOf("a b/c", "√", "x²", "^", "−"),
+        listOf("log", "ln", "(−)", "°′″", "×"),
+        listOf("sin", "cos", "tan", "M+", "M-"),
+        listOf("7", "8", "9", "AC", "×10ˣ"),
+        listOf("4", "5", "6", "=", "RCL"),
+        listOf("1", "2", "3", "0", "."),
+        listOf("A", "B", "C", "D", "E"),
+        listOf("F", "X", "Y", "STO", "RCL"),
+        listOf("STAT", "DT", "n", "x̄", "sx"),
+        listOf("ENG", "π", "e", "σx", "Σx"),
+        listOf("REG", "a", "b", "r", "ŷ"),
+        listOf("HIST", "LAST", "CLR H", "Ans", "AC")
+    )
+    Column(
+        modifier = Modifier.fillMaxSize().background(bg).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().background(body, RoundedCornerShape(18.dp)).padding(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("VEGA", color = Color(0xFFE5E8E4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SCIENTIFIC", color = Color(0xFFB9C0BA), fontSize = 9.sp, letterSpacing = 1.5.sp)
+                    Text("HELP  ?", color = Color(0xFF8EDBFF), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { showUserGuide = true }.padding(horizontal = 6.dp, vertical = 4.dp))
+                }
+            }
+            Column(modifier = Modifier.fillMaxWidth().height(if (compact) 104.dp else 118.dp)
+                .background(lcd, RoundedCornerShape(7.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(buildTopLine(state), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = lcdText, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text(state.entry, fontFamily = FontFamily.Monospace,
+                    fontSize = if (state.entry.length > 13) 23.sp else 31.sp,
+                    fontWeight = FontWeight.Medium, color = lcdText, textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(), maxLines = 1)
+            }
+        }
+        if (state.historyVisible) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .background(Color(0xFF303832), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text("CALCULATION HISTORY", color = Color(0xFFE1E7DF), fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                if (state.history.isEmpty()) {
+                    Text("No calculations yet", color = Color(0xFFB9C0BA), fontSize = 11.sp)
+                } else {
+                    state.history.takeLast(4).asReversed().forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    state = state.copy(
+                                        entry = item.result,
+                                        ans = item.numericResult,
+                                        freshEntry = false,
+                                        historyVisible = false,
+                                        pendingOp = null,
+                                        accumulator = null,
+                                        lastOp = null,
+                                        lastOperand = 0.0,
+                                        errorState = false
+                                    )
+                                }
+                                .padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(item.expression, color = Color(0xFFB9C0BA), fontSize = 10.sp,
+                                modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(item.result, color = Color(0xFFE8F0D8), fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
-    }
-}
-
-private fun buildTopLine(s: CalcState): String {
-    val sb = StringBuilder()
-    if (s.shiftArmed) sb.append("S ")
-    if (s.fractionMode) sb.append("F ")
-    if (s.latchedFn != null) sb.append("f ")
-    sb.append(if (s.degMode) "D" else "R")
-    if (s.accumulator != null && s.pendingOp != null) {
-        sb.append("  ").append(formatNum(s.accumulator))
-        sb.append(" ").append(opSymbol(s.pendingOp))
-    }
-    return sb.toString()
-}
-
-private fun opSymbol(op: String) = when (op) {
-    "+" -> "+"; "-" -> "−"; "*" -> "×"; "/" -> "÷"; "^" -> "^"
-    "nCr" -> "C"; "nPr" -> "P"; "root" -> "ˣ√"; "Pol" -> "Pol"; "Rec" -> "Rec"; else -> op
-}
-
-private fun press(s0: CalcState, key: String): CalcState {
-    var s = s0
-
-    // --- SHIFT arming ---
-    if (s.shiftArmed && key != "SHIFT") {
-        val target = shiftTarget(key)
-        var n = s.copy(shiftArmed = false)
-        if (target == null) return press(n, key)   // unshifted press
-        return when (target) {
-            "PI" -> n.copy(entry = "3.14159265358979", freshEntry = true)
-            "E"  -> n.copy(entry = "2.71828182845905", freshEntry = true)
-            "DC" -> toggleDc(n)
-            "root" -> {
-                if (n.pendingOp != null && !n.freshEntry) n = doEquals(n)
-                n.copy(accumulator = n.toNum(), pendingOp = "root", freshEntry = true, latchedFn = null)
+        Column(modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF292E2B), RoundedCornerShape(18.dp))
+            .padding(if (compact) 6.dp else 8.dp)
+            .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            rows.forEach { row ->
+                Row(modifier = Modifier.height(if (compact) 38.dp else 43.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    row.forEach { label ->
+                        val isNum = label.firstOrNull()?.isDigit() == true || label == "."
+                        val isOp = label in listOf("+", "−", "×", "÷", "=", "^")
+                        val isAc = label in listOf("AC", "ON")
+                        val color = when { isAc -> keyAc; isOp -> keyOp; isNum -> keyNum; else -> keyFn }
+                        Button(onClick = { state = press(state, label) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                            shape = RoundedCornerShape(if (isNum) 9.dp else 7.dp),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)) {
+                            Text(label, fontSize = when { label.length > 4 -> 9.sp; label.length > 2 -> 10.sp; else -> if (compact) 12.sp else 14.sp },
+                                fontWeight = if (isNum || isOp) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                        }
+                    }
+                }
             }
-            "nPr" -> {
-                if (n.pendingOp != null && !n.freshEntry) n = doEquals(n)
-                n.copy(accumulator = n.toNum(), pendingOp = "nPr", freshEntry = true, latchedFn = null)
+        }
+        Text("DEG/RAD · SHIFT functions · register-based operation", color = Color(0xFF9BA39D),
+            fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+    if (showUserGuide) VegaUserGuide(onDismiss = { showUserGuide = false })
+}
+
+@Composable
+private fun VegaUserGuide(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Vega Scientific · User Guide") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GuideSection("Getting started", "Tap the number keys to enter a value. Choose an operation, enter the next value, then tap =. AC or ON clears the active calculation and starts a fresh entry. DEL removes the last typed character.")
+                GuideSection("How calculations work", "Vega uses immediate, left-to-right chained evaluation rather than algebraic operator precedence. For example, 2 + 3 × 4 = gives 20. The current keypad does not provide grouped-expression parsing; Vega does not parse a full typed expression. A result is also stored as Ans.")
+                GuideSection("Basic and scientific keys", "+, −, ×, ÷ and ^ perform arithmetic. x⁻¹, √, x² and x³ perform reciprocal, square root, square and cube. log and ln are base-10 and natural logarithms. sin, cos and tan use the current angle mode. SHIFT accesses the secondary function printed for a key, including inverse trig, cube root, factorial, 10ˣ and eˣ. nCr calculates combinations; SHIFT + nCr selects permutations. SHIFT + ^ starts an nth-root calculation.")
+                GuideSection("Angle mode and constants", "MODE switches between DEG and RAD. π and e enter the corresponding constants. SHIFT + ×10ˣ enters π; SHIFT + Ans enters e. The °′″ key converts between decimal degrees and degrees–minutes–seconds where supported.")
+                GuideSection("Fractions and coordinates", "a b/c toggles fraction display/conversion. SHIFT + a b/c performs the decimal/fraction conversion function. Pol accepts two operands for a polar-style magnitude operation; SHIFT + Pol selects the rectangular conversion workflow. Check the displayed result before using it in another calculation.")
+                GuideSection("Memory and named registers", "M+ adds the displayed value to independent calculator memory; M− subtracts it. RCL recalls memory. SHIFT + M+ clears memory. To save a value in a named register, tap STO then one of A–F, X or Y. ALPHA then a register recalls it. SHIFT + STO clears named registers. Memory and registers persist between launches.")
+                GuideSection("Statistics", "Statistical samples are saved between launches. Tap STAT to enter or leave one-variable statistics mode. Enter a sample and tap DT to add it. n gives the sample count, x̄ the mean, sx the sample standard deviation, σx the population standard deviation, and Σx the sum. SHIFT + STAT clears collected statistical data. Up to 5,000 recent samples or regression pairs are retained.")
+                GuideSection("Linear regression", "Regression pairs are saved between launches. Tap REG to enable regression mode. Store each y-value in register Y, enter the matching x-value, then tap DT to add the pair. With at least two valid points, a returns the intercept, b the slope, r the correlation coefficient, and ŷ evaluates the fitted line at the current x-value.")
+                GuideSection("Engineering notation", "ENG converts the current non-zero value to engineering notation using an exponent that is a multiple of three. ×10ˣ lets you type an exponent directly.")
+                GuideSection("History and answers", "HIST shows recent calculations; tap a row to restore its result. LAST recalls the most recent successful result. CLR H clears history. Ans recalls the current answer. History is limited to the latest 50 entries and is saved between launches. Restoring a result does not replay the original key sequence.")
+                GuideSection("Errors and limitations", "An invalid operation (for example, division by zero or a function outside its domain) displays Math ERROR. Tap a new key or AC/ON to recover. Chained operations are evaluated as entered, left to right. Vega is inspired by classic scientific calculators but does not claim complete fx-82MS compatibility.")
             }
-            "Rec" -> {
-                if (n.pendingOp != null && !n.freshEntry) n = doEquals(n)
-                n.copy(accumulator = n.toNum(), pendingOp = "Rec", freshEntry = true, latchedFn = null)
-            }
-            else -> applyUnaryKey(n, target)
-        }
-    }
-    if (key == "SHIFT") return s.copy(shiftArmed = !s.shiftArmed)
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
 
-    // --- error recovery ---
-    if (s.errorState && key != "AC" && key != "ON") {
-        s = s.copy(entry = "0", errorState = false, freshEntry = true,
-            accumulator = null, pendingOp = null, latchedFn = null)
-    }
-
-    return when {
-        key.length == 1 && key[0].isDigit() -> {
-            if (s.freshEntry) s.copy(entry = key, freshEntry = false)
-            else s.copy(entry = s.entry + key)
-        }
-        key == "." -> {
-            if (s.freshEntry) s.copy(entry = "0.", freshEntry = false)
-            else if (!s.entry.contains('.')) s.copy(entry = s.entry + ".")
-            else s
-        }
-        key in listOf("+","−","×","÷","^") -> {
-            val op = when(key) { "−" -> "-"; "×" -> "*"; "÷" -> "/"; else -> key }
-            // apply latched unary first, if any
-            if (s.latchedFn != null) s = applyLatchedToEntry(s)
-            if (s.pendingOp != null) s = doEquals(s)
-            s.copy(accumulator = s.toNum(), pendingOp = op, freshEntry = true, latchedFn = null)
-        }
-        key == "nCr" -> twoOperand(s, "nCr")
-        key == "Pol" -> twoOperand(s, "Pol")
-        key == "=" -> doEquals(s)
-        key == "AC" || key == "ON" -> CalcState()
-        key == "DEL" -> {
-            if (s.freshEntry) s
-            else if (s.entry.length <= 1) s.copy(entry = "0")
-            else s.copy(entry = s.entry.dropLast(1))
-        }
-        key == "(−)" -> {
-            if (s.entry.startsWith("-")) s.copy(entry = s.entry.substring(1))
-            else s.copy(entry = "-${s.entry}")
-        }
-        key == "a b/c" -> toggleFraction(s)
-        key == "√" -> applyUnaryKey(s, "sqrt")
-        key == "x²" -> applyUnaryKey(s, "x2")
-        key == "x³" -> applyUnaryKey(s, "x3")
-        key == "x⁻¹" -> applyUnaryKey(s, "inv")
-        key == "log" -> applyUnaryKey(s, "log")
-        key == "ln" -> applyUnaryKey(s, "ln")
-        key == "sin" -> applyUnaryKey(s, "sin")
-        key == "cos" -> applyUnaryKey(s, "cos")
-        key == "tan" -> applyUnaryKey(s, "tan")
-        key == "Ans" -> s.copy(entry = formatNum(s.ans), freshEntry = false)
-        key == "×10ˣ" -> if (!s.entry.contains('e')) s.copy(entry = s.entry + "e", freshEntry = false) else s
-        key == "MODE" -> s.copy(degMode = !s.degMode)
-        else -> s
+@Composable
+private fun GuideSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(body, style = MaterialTheme.typography.bodySmall)
     }
 }
 
-private fun shiftTarget(key: String): String? = when (key) {
-    "x²" -> "sqrt"
-    "x³" -> "cbrt"
-    "√"  -> "cbrt"
-    "log" -> "10x"
-    "ln" -> "ex"
-    "sin" -> "asin"
-    "cos" -> "acos"
-    "tan" -> "atan"
-    "x⁻¹" -> "fact"
-    "^" -> "root"
-    "nCr" -> "nPr"
-    "Pol" -> "Rec"
-    "a b/c" -> "DC"
-    "×10ˣ" -> "PI"
-    "Ans" -> "E"
-    else -> null
-}
-
-// Apply unary function. If freshEntry is true (nothing typed yet), LATCH it.
-// If freshEntry is false (user just typed a number), APPLY IMMEDIATELY (postfix).
-private fun applyUnaryKey(s: CalcState, fn: String): CalcState {
-    if (s.freshEntry) {
-        // prefix / latched: arm the function, wait for operand
-        return s.copy(latchedFn = fn, freshEntry = true)
+private fun encodeHistory(items: List<CalcHistoryEntry>): String {
+    val array = JSONArray()
+    items.takeLast(50).forEach { item ->
+        array.put(JSONObject().apply {
+            put("expression", item.expression)
+            put("result", item.result)
+            put("value", item.numericResult)
+        })
     }
-    // postfix: apply immediately to current entry
-    val x = s.toNum()
-    val r = evaluate(fn, x, s.degMode)
-    return if (r == null || r.isNaN() || r.isInfinite())
-        s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-    else
-        s.copy(entry = formatNum(r), freshEntry = true, latchedFn = null)
+    return array.toString()
 }
 
-private fun applyLatchedToEntry(s: CalcState): CalcState {
-    val fn = s.latchedFn ?: return s
-    val r = evaluate(fn, s.toNum(), s.degMode)
-    return if (r == null || r.isNaN() || r.isInfinite())
-        s.copy(entry = "Math ERROR", errorState = true, freshEntry = true, latchedFn = null)
-    else
-        s.copy(entry = formatNum(r), freshEntry = true, latchedFn = null)
-}
-
-private fun evaluate(fn: String, x: Double, deg: Boolean): Double? = when (fn) {
-    "sqrt" -> if (x < 0) null else sqrt(x)
-    "cbrt" -> cbrt(x)
-    "x2"   -> x * x
-    "x3"   -> x * x * x
-    "inv"  -> if (x == 0.0) null else 1.0 / x
-    "log"  -> if (x <= 0) null else log10(x)
-    "ln"   -> if (x <= 0) null else ln(x)
-    "10x"  -> 10.0.pow(x)
-    "ex"   -> exp(x)
-    "sin"  -> sin(if (deg) Math.toRadians(x) else x)
-    "cos"  -> cos(if (deg) Math.toRadians(x) else x)
-    "tan"  -> tan(if (deg) Math.toRadians(x) else x)
-    "asin" -> if (abs(x) > 1) null else (if (deg) Math.toDegrees(asin(x)) else asin(x))
-    "acos" -> if (abs(x) > 1) null else (if (deg) Math.toDegrees(acos(x)) else acos(x))
-    "atan" -> if (deg) Math.toDegrees(atan(x)) else atan(x)
-    "fact" -> if (x < 0 || x != floor(x) || x > 170) null else {
-        var r = 1.0; var i = x.toInt(); while (i > 1) { r *= i; i-- }; r
+private fun decodeHistory(raw: String?): List<CalcHistoryEntry> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val expression = item.optString("expression")
+            val result = item.optString("result")
+            val value = item.optDouble("value", Double.NaN)
+            if (expression.isBlank() || result.isBlank() || !value.isFinite()) null
+            else CalcHistoryEntry(expression, result, value)
+        }.takeLast(50)
+    } catch (_: Exception) {
+        emptyList()
     }
-    else -> null
 }
 
-private fun twoOperand(s0: CalcState, op: String): CalcState {
-    var s = s0
-    if (s.latchedFn != null) s = applyLatchedToEntry(s)
-    if (s.pendingOp != null) s = doEquals(s)
-    return s.copy(accumulator = s.toNum(), pendingOp = op, freshEntry = true, latchedFn = null)
+
+private fun encodeDoubles(values: List<Double>): String = JSONArray().apply {
+    values.takeLast(5000).forEach { put(it) }
+}.toString()
+
+private fun decodeDoubles(raw: String?): List<Double> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            array.optDouble(i, Double.NaN).takeIf { it.isFinite() }
+        }.takeLast(5000)
+    } catch (_: Exception) { emptyList() }
 }
 
-private fun doEquals(s0: CalcState): CalcState {
-    var s = s0
-    if (s.latchedFn != null) s = applyLatchedToEntry(s)
-
-    if (s.pendingOp == null && s.lastOp == null) {
-        return s.copy(ans = s.toNum(), freshEntry = true)
+private fun encodePairs(values: List<Pair<Double, Double>>): String = JSONArray().apply {
+    values.takeLast(5000).forEach { (x, y) ->
+        put(JSONArray().put(x).put(y))
     }
-    if (s.pendingOp in listOf("nCr", "nPr")) {
-        val n = s.accumulator ?: 0.0
-        val r = s.toNum()
-        if (n < 0 || r < 0 || r > n || n != floor(n) || r != floor(r) || n > 170)
-            return s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-        val res = if (s.pendingOp == "nCr") comb(n.toInt(), r.toInt()) else perm(n.toInt(), r.toInt()).toDouble()
-        return s.copy(entry = formatNum(res), ans = res,
-            lastOp = s.pendingOp, lastOperand = r,
-            pendingOp = null, accumulator = null, freshEntry = true)
-    }
-    if (s.pendingOp == "Pol") {
-        val x = s.accumulator ?: 0.0
-        val y = s.toNum()
-        val r = hypot(x, y)
-        var th = atan2(y, x); if (s.degMode) th = Math.toDegrees(th)
-        return s.copy(entry = formatNum(r), ans = r, polarTheta = th,
-            lastOp = "Pol", lastOperand = y,
-            pendingOp = null, accumulator = null, freshEntry = true)
-    }
-    if (s.pendingOp == "Rec") {
-        val r = s.accumulator ?: 0.0
-        val theta = if (s.degMode) Math.toRadians(s.toNum()) else s.toNum()
-        val x = r * cos(theta)
-        val y = r * sin(theta)
-        return s.copy(entry = formatNum(x), ans = x, polarTheta = y,
-            lastOp = "Rec", lastOperand = s.toNum(),
-            pendingOp = null, accumulator = null, freshEntry = true)
-    }
-    if (s.pendingOp == "root") {
-        val y = s.accumulator ?: 0.0
-        val n = s.toNum()
-        if (n == 0.0) return s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-        val res = y.pow(1.0 / n)
-        return if (res.isNaN() || res.isInfinite())
-            s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-        else s.copy(entry = formatNum(res), ans = res,
-            lastOp = "root", lastOperand = n,
-            pendingOp = null, accumulator = null, freshEntry = true)
-    }
-    if (s.pendingOp != null) {
-        val a = s.accumulator ?: 0.0
-        val b = s.toNum()
-        val r = calc(a, b, s.pendingOp!!)
-        return if (r == null)
-            s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-        else s.copy(entry = formatNum(r), ans = r, lastOp = s.pendingOp, lastOperand = b,
-            pendingOp = null, accumulator = null, freshEntry = true)
-    }
-    if (s.lastOp != null) {
-        val a = s.toNum()
-        val r = calc(a, s.lastOperand, s.lastOp!!)
-        return if (r == null)
-            s.copy(entry = "Math ERROR", errorState = true, freshEntry = true)
-        else s.copy(entry = formatNum(r), ans = r, freshEntry = true)
-    }
-    return s
-}
+}.toString()
 
-private fun calc(a: Double, b: Double, op: String): Double? = when (op) {
-    "+" -> a + b; "-" -> a - b; "*" -> a * b
-    "/" -> if (b == 0.0) null else a / b
-    "^" -> a.pow(b)
-    else -> null
-}
-
-private fun comb(n: Int, r: Int): Double {
-    if (r < 0 || r > n) return 0.0
-    var res = 1.0
-    for (i in 1..r) res = res * (n - i + 1) / i
-    return res
-}
-private fun perm(n: Int, r: Int): Double {
-    if (r < 0 || r > n) return 0.0
-    var res = 1.0
-    for (i in 0 until r) res *= (n - i)
-    return res
-}
-
-private fun toggleFraction(s: CalcState): CalcState {
-    val v = s.toNum()
-    val f = approximateFraction(v) ?: return s
-    val (num, den) = f
-    return s.copy(entry = "$num/$den", fractionMode = true, freshEntry = true,
-        fractionTriple = Triple(num / den, num % den, den))
-}
-
-private fun toggleDc(s: CalcState): CalcState {
-    val f = s.fractionTriple ?: return s
-    val (whole, num, den) = f
-    return if (s.fractionMode)
-        s.copy(entry = "${whole * den + num}/$den", fractionMode = false)
-    else
-        s.copy(entry = if (whole != 0L) "$whole⌐$num/$den" else "$num/$den", fractionMode = true)
-}
-
-private fun approximateFraction(v: Double, maxDen: Long = 1_000_000): Pair<Long, Long>? {
-    val sign = if (v < 0) -1 else 1
-    var h0 = 0L; var h1 = 1L; var k0 = 1L; var k1 = 0L
-    var x = abs(v)
-    repeat(64) {
-        val a = floor(x).toLong()
-        val h2 = a * h1 + h0; val k2 = a * k1 + k0
-        if (k2 > maxDen) return Pair(sign * h1, k1)
-        h0 = h1; h1 = h2; k0 = k1; k1 = k2
-        val frac = x - a
-        if (frac < 1e-12) return Pair(sign * h1, k1)
-        x = 1.0 / frac
-    }
-    return Pair(sign * h1, k1)
-}
-
-private fun CalcState.toNum(): Double = try {
-    if (entry.isEmpty() || entry == "-") 0.0
-    else if (entry.contains('e')) {
-        val (m, e) = entry.split('e', limit = 2)
-        (m.toDoubleOrNull() ?: 0.0) * 10.0.pow(e.toDoubleOrNull() ?: 0.0)
-    } else entry.toDouble()
-} catch (e: Exception) { 0.0 }
-
-private fun formatNum(v: Double): String {
-    if (v.isNaN() || v.isInfinite()) return "Math ERROR"
-    if (v == 0.0) return "0"
-    if (abs(v) >= 1e10 || (abs(v) < 1e-9 && v != 0.0)) return String.format("%.9e", v)
-    return if (v == v.toLong().toDouble()) v.toLong().toString()
-    else String.format("%.10g", v).trimEnd('0').trimEnd('.')
+private fun decodePairs(raw: String?): List<Pair<Double, Double>> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            val pair = array.optJSONArray(i) ?: return@mapNotNull null
+            if (pair.length() != 2) return@mapNotNull null
+            val x = pair.optDouble(0, Double.NaN)
+            val y = pair.optDouble(1, Double.NaN)
+            if (x.isFinite() && y.isFinite()) x to y else null
+        }.takeLast(5000)
+    } catch (_: Exception) { emptyList() }
 }
