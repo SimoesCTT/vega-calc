@@ -101,3 +101,15 @@ This is an environment/network limitation; it is not a successful Android build.
 ## In-app documentation
 
 The User Guide is available from the `HELP ?` control in the calculator header. It is bundled with the app and works offline. The guide describes the current key workflows and explicitly documents left-to-right evaluation and the current compatibility limits.
+
+## Install
+
+- **APK from Releases:** download the APK attached to a release on the
+  [Releases page](../../releases) and open it on your Android device
+  (allow installation from your browser/file manager when prompted).
+  CI-built APKs are unsigned (release build) or debug-signed (fallback) —
+  no signing key is stored in CI — so sign with your own key before
+  redistributing if needed.
+- **Build from source:** requires JDK 17 and the Android SDK; run
+  `./gradlew assembleDebug` (or `gradle assembleDebug` if no wrapper is
+  present) and install `app/build/outputs/apk/debug/app-debug.apk`.
