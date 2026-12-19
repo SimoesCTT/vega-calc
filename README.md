@@ -1,5 +1,11 @@
 # Vega Scientific 1.1.0
 
+
+<!-- payhip-funnel -->
+> **▶ Get Vega-Calc ready to use:** [Buy on Payhip — instant download](https://payhip.com/b/OXF5G?utm_source=github&utm_medium=readme&utm_campaign=vega-calc) · Support: amexsimoes@gmail.com
+> Prefer building from source? This repo has you covered — see the install/build docs below.
+<!-- /payhip-funnel -->
+
 Vega is an Android scientific calculator with a Casio fx-82MS-inspired,
 keystroke-driven interface and a register-based calculation model.
 
