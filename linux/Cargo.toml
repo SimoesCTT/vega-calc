@@ -1,0 +1,8 @@
+[package]
+name = "vega-calc"
+version = "1.1.0"
+edition = "2021"
+description = "Vega Scientific calculator for Linux: keystroke state machine, no expression parser"
+license-file = "LICENSE"
+
+[dependencies]
