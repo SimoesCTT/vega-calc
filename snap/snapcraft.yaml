@@ -1,0 +1,31 @@
+name: vega-calc
+base: core24
+version: '1.1.0'
+summary: Vega Scientific calculator - keystroke state machine, no expression parser
+description: |
+  Vega Scientific for Linux: a Casio fx-82MS-style scientific calculator
+  driven by keystrokes, not expressions. There is no algebraic-precedence
+  parser: chained operations evaluate immediately, left to right, exactly
+  as physical keys would. 2 + 3 x 4 = is 20, not 14.
+
+  DEG/RAD trig and inverse trig, logs, roots, powers, factorial, nCr/nPr,
+  polar/rectangular conversion, memory, Ans, fractions and engineering
+  notation, in a single dependency-free Rust binary.
+
+  Published by SimoesCTT under the Vega Calc Source-Available Licence 1.0.
+  Individual use is open; Linux distributions may not package or
+  redistribute Vega Calc without prior written permission. This snap is
+  published by the author.
+
+  Source: https://github.com/SimoesCTT/vega-calc
+grade: stable
+confinement: strict
+apps:
+  vega-calc:
+    command: bin/vega-calc
+    plugs: [home]
+parts:
+  vega-calc:
+    plugin: rust
+    source: linux
+    rust-features: []
