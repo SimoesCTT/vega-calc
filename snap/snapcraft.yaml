@@ -44,6 +44,3 @@ parts:
       vega-calc-snap.desktop: gui/vega-calc-snap.desktop
       vega-calc.png: usr/share/icons/hicolor/512x512/apps/vega-calc.png
     stage-packages: [python3-tk]
-    override-build: |
-      craftctl default
-      chmod +x "$CRAFT_PART_INSTALL/bin/vega-calc-gui"
