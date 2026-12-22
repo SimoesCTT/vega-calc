@@ -660,7 +660,7 @@ pub fn run_keys(calc: &mut Calc, line: &str) -> String {
 }
 
 const HELP: &str = "\
-Vega Scientific 1.3.0 — keystroke calculator for Linux
+Vega Scientific 1.3.1 — keystroke calculator for Linux
 No expression parser, no precedence: keys evaluate left to right.
   2+3x4=        -> 20   (not 14)
 
@@ -685,7 +685,7 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("vega-calc 1.3.0");
+        println!("vega-calc 1.3.1");
         return;
     }
     let mut calc = Calc::default();
@@ -696,7 +696,7 @@ fn main() {
     let stdin = io::stdin();
     let interactive = stdin.is_terminal();
     if interactive {
-        println!("Vega Scientific 1.3.0 — keystrokes, left to right. Type 'help' or 'quit'.");
+        println!("Vega Scientific 1.3.1 — keystrokes, left to right. Type 'help' or 'quit'.");
     }
     let mut lines = stdin.lock().lines();
     loop {

@@ -1,4 +1,4 @@
-"""Engine tests for the Vega 1.3 GUI: Android key labels, Android answers."""
+"""Engine tests for the Vega 1.3.1 GUI: Android key labels, Android answers."""
 import importlib.util
 import os
 import unittest
@@ -19,11 +19,20 @@ def run(*keys):
 
 class VegaGuiEngineTest(unittest.TestCase):
     def test_version_and_layout(self):
-        self.assertEqual(vega.VERSION, "1.3.0")
+        self.assertEqual(vega.VERSION, "1.3.1")
         self.assertEqual(len(vega.ROWS), 14)
         self.assertTrue(all(len(row) == 5 for row in vega.ROWS))
         self.assertEqual(vega.ROWS[0], ["SHIFT", "ALPHA", "MODE", "ON", "DEL"])
         self.assertEqual(vega.ROWS[-1], ["HIST", "LAST", "CLR H", "Ans", "AC"])
+
+    def test_window_fits_screen_height(self):
+        self.assertEqual(vega.fit_window_size(1920, 1080), (440, 892))
+        w, h = vega.fit_window_size(1366, 768)
+        self.assertLessEqual(h, 696)
+        self.assertLess(w, 440)
+        w, h = vega.fit_window_size(800, 600)
+        self.assertLessEqual(h, 528)
+        self.assertGreaterEqual(w, 300)
 
     def test_left_to_right_no_precedence(self):
         self.assertEqual(run("2", "+", "3", "×", "4", "="), "20")

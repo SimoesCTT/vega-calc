@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 # Colours, verbatim from MainActivity.kt
 BG = "#202321"
@@ -724,6 +724,22 @@ def key_colour(label):
     return KEY_FN
 
 
+def fit_window_size(screen_w, screen_h):
+    """Largest Vega window that fits the display, preserving its shape.
+
+    Leave room for the desktop panel/title bar.  The old fixed 892px
+    height overflowed common 1366x768 laptop screens.
+    """
+    usable_w = max(300, int(screen_w) - 32)
+    usable_h = max(500, int(screen_h) - 72)
+    height = min(892, usable_h)
+    width = min(440, usable_w, max(320, round(height * 440 / 892)))
+    # If width was constrained by a narrow display, shrink height too.
+    if width < round(height * 440 / 892):
+        height = min(height, round(width * 892 / 440))
+    return width, height
+
+
 def run_gui():
     import tkinter as tk
     from tkinter import font as tkfont
@@ -734,9 +750,9 @@ def run_gui():
     root = tk.Tk()
     root.title("Vega Scientific")
     root.configure(bg=BG)
-    W, H = 440, 892
+    W, H = fit_window_size(root.winfo_screenwidth(), root.winfo_screenheight())
     root.geometry(f"{W}x{H}")
-    root.minsize(380, 760)
+    root.minsize(300, 500)
 
     canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
     canvas.pack(fill="both", expand=True)
@@ -750,7 +766,8 @@ def run_gui():
     def show_guide():
         win = tk.Toplevel(root)
         win.title("Vega Scientific · User Guide")
-        win.geometry("460x560")
+        gw, gh = fit_window_size(root.winfo_screenwidth(), root.winfo_screenheight())
+        win.geometry(f"{min(460, gw + 80)}x{min(560, gh)}")
         text = tk.Text(win, wrap="word", padx=14, pady=12)
         text.pack(fill="both", expand=True)
         text.tag_configure("h", font=("TkDefaultFont", 11, "bold"),
@@ -764,49 +781,52 @@ def run_gui():
 
     def draw():
         canvas.delete("all")
-        w = max(canvas.winfo_width(), 380)
-        h = max(canvas.winfo_height(), 760)
-        compact = w < 380 + 12
-        pad = 12
+        w = max(canvas.winfo_width(), 300)
+        h = max(canvas.winfo_height(), 500)
+        scale = max(0.56, min(1.0, w / 440, h / 892))
+        compact = scale < 0.88
+        pad = max(8, round(12 * scale))
         # Body panel with header + LCD
-        body_x0, body_y0, body_x1 = pad, 10, w - pad
-        lcd_h = 104 if compact else 118
-        body_h = 10 + 22 + lcd_h + 10
+        body_x0, body_y0, body_x1 = pad, max(6, round(10 * scale)), w - pad
+        lcd_h = max(64, round(118 * scale))
+        header_h = max(24, round(32 * scale))
+        body_h = header_h + lcd_h + max(6, round(10 * scale))
         rr(body_x0, body_y0, body_x1, body_y0 + body_h, 18, fill=BODY, outline="")
-        canvas.create_text(body_x0 + 14, body_y0 + 20, text="V E G A",
+        canvas.create_text(body_x0 + max(9, round(14 * scale)), body_y0 + header_h / 2, text="V E G A",
                            anchor="w", fill=TITLE_FG,
-                           font=("TkDefaultFont", 12, "bold"))
-        help_id = canvas.create_text(body_x1 - 14, body_y0 + 20,
+                           font=("TkDefaultFont", max(9, round(12 * scale)), "bold"))
+        help_id = canvas.create_text(body_x1 - max(9, round(14 * scale)), body_y0 + header_h / 2,
                                      text="HELP  ?", anchor="e", fill=HELP_FG,
-                                     font=("TkDefaultFont", 10, "bold"))
+                                     font=("TkDefaultFont", max(8, round(10 * scale)), "bold"))
         canvas.tag_bind(help_id, "<Button-1>", lambda _e: show_guide())
-        canvas.create_text(body_x1 - 78, body_y0 + 20, text="S C I E N T I F I C",
-                           anchor="e", fill=SUB_FG, font=("TkDefaultFont", 8))
-        lcd_x0, lcd_y0 = body_x0 + 10, body_y0 + 32
-        lcd_x1, lcd_y1 = body_x1 - 10, lcd_y0 + lcd_h
+        canvas.create_text(body_x1 - max(58, round(78 * scale)), body_y0 + header_h / 2, text="S C I E N T I F I C",
+                           anchor="e", fill=SUB_FG, font=("TkDefaultFont", max(6, round(8 * scale))))
+        lcd_x0, lcd_y0 = body_x0 + max(6, round(10 * scale)), body_y0 + header_h
+        lcd_x1, lcd_y1 = body_x1 - max(6, round(10 * scale)), lcd_y0 + lcd_h
         rr(lcd_x0, lcd_y0, lcd_x1, lcd_y1, 7, fill=LCD, outline="")
-        canvas.create_text(lcd_x0 + 12, lcd_y0 + 16, text=calc.top_line(),
+        canvas.create_text(lcd_x0 + max(8, round(12 * scale)), lcd_y0 + max(11, round(16 * scale)), text=calc.top_line(),
                            anchor="w", fill=LCD_TEXT,
-                           font=("TkFixedFont", 11))
-        entry_font = 23 if len(calc.entry) > 13 else 31
-        canvas.create_text(lcd_x1 - 12, lcd_y1 - 14, text=calc.entry,
+                           font=("TkFixedFont", max(8, round(11 * scale))))
+        entry_font = max(15, round((23 if len(calc.entry) > 13 else 31) * scale))
+        canvas.create_text(lcd_x1 - max(8, round(12 * scale)), lcd_y1 - max(8, round(14 * scale)), text=calc.entry,
                            anchor="se", fill=LCD_TEXT,
                            font=("TkFixedFont", entry_font))
-        y = body_y0 + body_h + 9
+        y = body_y0 + body_h + max(5, round(9 * scale))
         # History panel
         if calc.history_visible:
             items = list(reversed(calc.history[-4:]))
-            hist_h = 26 + max(1, len(items)) * 22 + 6
+            row_h = max(16, round(22 * scale))
+            hist_h = max(20, round(26 * scale)) + max(1, len(items)) * row_h + 6
             rr(pad, y, w - pad, y + hist_h, 10, fill=HIST_BG, outline="")
-            canvas.create_text(pad + 10, y + 14, text="CALCULATION HISTORY",
+            canvas.create_text(pad + 10, y + max(10, round(14 * scale)), text="CALCULATION HISTORY",
                                anchor="w", fill=HIST_TITLE_FG,
-                               font=("TkDefaultFont", 9, "bold"))
+                               font=("TkDefaultFont", max(7, round(9 * scale)), "bold"))
             if not items:
-                canvas.create_text(pad + 10, y + 38, text="No calculations yet",
+                canvas.create_text(pad + 10, y + max(20, round(26 * scale)) + row_h / 2, text="No calculations yet",
                                    anchor="w", fill=SUB_FG,
                                    font=("TkDefaultFont", 11))
             for i, (expr, result, numeric) in enumerate(items):
-                ry = y + 38 + i * 22
+                ry = y + max(20, round(26 * scale)) + row_h / 2 + i * row_h
                 expr_id = canvas.create_text(pad + 10, ry, text=expr, anchor="w",
                                              fill=SUB_FG, font=("TkDefaultFont", 10))
                 res_id = canvas.create_text(w - pad - 10, ry, text=result,
@@ -822,13 +842,13 @@ def run_gui():
 
                 canvas.tag_bind(expr_id, "<Button-1>", restore)
                 canvas.tag_bind(res_id, "<Button-1>", restore)
-            y += hist_h + 9
+            y += hist_h + max(5, round(9 * scale))
         # Keypad panel
-        footer_h = 24
-        kp_y0, kp_y1 = y, h - footer_h - 6
+        footer_h = max(17, round(24 * scale))
+        kp_y0, kp_y1 = y, h - footer_h - max(3, round(6 * scale))
         rr(pad, kp_y0, w - pad, kp_y1, 18, fill=KEYPAD, outline="")
-        inner = 6 if compact else 8
-        gap = 5
+        inner = max(4, round(8 * scale))
+        gap = max(3, round(5 * scale))
         rows_n = len(ROWS)
         avail_h = (kp_y1 - kp_y0) - 2 * inner
         key_h = (avail_h - gap * (rows_n - 1)) / rows_n
@@ -840,16 +860,16 @@ def run_gui():
                 y0 = kp_y0 + inner + r * (key_h + gap)
                 x1, y1 = x0 + key_w, y0 + key_h
                 is_num = label[:1].isdigit() or label == "."
-                radius = 9 if is_num else 7
+                radius = max(5, round((9 if is_num else 7) * scale))
                 # subtle drop shadow, Android elevation 2dp
                 rr(x0, y0 + 2, x1, y1 + 2, radius, fill="#1B1E1C", outline="")
                 btn = rr(x0, y0, x1, y1, radius, fill=key_colour(label), outline="")
                 if len(label) > 4:
-                    fsize = 9
+                    fsize = max(7, round(9 * scale))
                 elif len(label) > 2:
-                    fsize = 11
+                    fsize = max(8, round(11 * scale))
                 else:
-                    fsize = 13 if compact else 15
+                    fsize = max(10, round(15 * scale))
                 weight = "bold" if is_num or label in ("+", "−", "×", "÷", "=", "^") else "normal"
                 txt = canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2,
                                          text=label, fill="white",
@@ -862,10 +882,10 @@ def run_gui():
 
                 canvas.tag_bind(btn, "<Button-1>", press_key)
                 canvas.tag_bind(txt, "<Button-1>", press_key)
-        canvas.create_text(w / 2, h - 14,
+        canvas.create_text(w / 2, h - footer_h / 2 - 2,
                            text="DEG/RAD · SHIFT functions · register-based operation",
                            anchor="center", fill=FOOTER_FG,
-                           font=("TkDefaultFont", 9))
+                           font=("TkDefaultFont", max(7, round(9 * scale))))
 
     keymap = {"Return": "=", "KP_Enter": "=", "equal": "=",
               "BackSpace": "DEL", "Delete": "DEL", "Escape": "AC",
