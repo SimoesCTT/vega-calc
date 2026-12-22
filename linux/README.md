@@ -1,8 +1,10 @@
-# Vega Scientific — Linux CLI
+# Vega Scientific — Linux
 
 Linux port of [Vega Scientific for Android](https://github.com/SimoesCTT/vega-calc),
 the Casio fx-82MS-style scientific calculator by SimoesCTT (Americo Simoes).
-Same calculation model, same version number (1.1.0), written in dependency-free Rust.
+Same calculation model. The CLI is dependency-free Rust; the desktop GUI
+is standard-library Python/Tkinter driving the identical keystroke engine.
+Version 1.2.0 adds the GUI (1.1.0 shipped CLI only).
 
 ## The model
 
@@ -20,6 +22,7 @@ Not 14. That is the point.
 ## Usage
 
 ```bash
+vega-calc-gui                # desktop keypad GUI (also in the app menu)
 vega-calc                    # interactive keystroke REPL
 vega-calc "sin 30 ="         # one keystroke sequence
 echo "2+3x4=" | vega-calc    # keystroke lines from stdin
@@ -43,6 +46,15 @@ Snap (once published by the author):
 
 ```bash
 sudo snap install vega-calc
+vega-calc                    # GUI; CLI is vega-calc.vega-calc-cli
+```
+
+openSUSE (author's OBS home project):
+
+```bash
+sudo zypper addrepo https://download.opensuse.org/repositories/home:/Albucasis/16.0/home:Albucasis.repo
+sudo zypper refresh
+sudo zypper install vega-calc
 ```
 
 From source:

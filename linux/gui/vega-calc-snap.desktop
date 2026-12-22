@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vega Scientific
+GenericName=Scientific Calculator
+Comment=Keystroke scientific calculator - left to right, no expression parser
+Exec=vega-calc
+Icon=vega-calc
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calculator;scientific;maths;math;vega;
+StartupNotify=true

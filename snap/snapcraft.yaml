@@ -1,6 +1,6 @@
 name: vega-calc
 base: core24
-version: '1.1.0'
+version: '1.2.0'
 summary: Vega Scientific calculator - keystroke state machine, no expression parser
 description: |
   Vega Scientific for Linux: a Casio fx-82MS-style scientific calculator
@@ -8,9 +8,10 @@ description: |
   parser: chained operations evaluate immediately, left to right, exactly
   as physical keys would. 2 + 3 x 4 = is 20, not 14.
 
-  DEG/RAD trig and inverse trig, logs, roots, powers, factorial, nCr/nPr,
-  polar/rectangular conversion, memory, Ans, fractions and engineering
-  notation, in a single dependency-free Rust binary.
+  Desktop keypad GUI (default) plus the dependency-free Rust CLI
+  (vega-calc.vega-calc-cli). DEG/RAD trig and inverse trig, logs, roots,
+  powers, factorial, nCr/nPr, polar/rectangular conversion, memory, Ans,
+  fractions and engineering notation.
 
   Published by SimoesCTT under the Vega Calc Source-Available Licence 1.0.
   Individual use is open; Linux distributions may not package or
@@ -19,9 +20,14 @@ description: |
 
   Source: https://github.com/SimoesCTT/vega-calc
 grade: stable
+icon: linux/gui/vega-calc.png
 confinement: strict
 apps:
   vega-calc:
+    command: bin/vega-calc-gui
+    desktop: gui/vega-calc-snap.desktop
+    plugs: [desktop, wayland, x11, home]
+  vega-calc-cli:
     command: bin/vega-calc
     plugs: [home]
 parts:
@@ -29,3 +35,15 @@ parts:
     plugin: rust
     source: linux
     rust-features: []
+  vega-gui:
+    plugin: dump
+    source: linux/gui
+    organize:
+      vega-calc-gui.py: bin/vega-calc-gui
+      vega-calc.desktop: gui/vega-calc.desktop
+      vega-calc-snap.desktop: gui/vega-calc-snap.desktop
+      vega-calc.png: usr/share/icons/hicolor/512x512/apps/vega-calc.png
+    stage-packages: [python3-tk]
+    override-build: |
+      craftctl default
+      chmod +x "$CRAFT_PART_INSTALL/bin/vega-calc-gui"

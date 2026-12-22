@@ -59,6 +59,16 @@ The engine is keystroke-driven and evaluates chained operations immediately from
 left to right. It is not an algebraic-precedence expression parser: for example,
 `2 + 3 × 4 =` produces `20`, not `14`.
 
+## Linux (1.2.0)
+
+`linux/` holds the Linux port: a desktop keypad GUI (`vega-calc-gui`,
+Python/Tkinter, in the application menu) plus the dependency-free Rust
+CLI (`vega-calc`), same keystroke engine, same left-to-right model.
+See [`linux/README.md`](linux/README.md). Installs published by the
+author: Snap Store (`sudo snap install vega-calc`, GUI by default, CLI
+as `vega-calc.vega-calc-cli`) and the author's openSUSE OBS home
+project (`home:Albucasis`, Leap 16.0 / Tumbleweed).
+
 `LAST` recalls the latest successful result; selecting a history row restores that
 result. Neither action reconstructs and re-executes the original key sequence.
 
