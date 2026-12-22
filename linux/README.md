@@ -4,7 +4,9 @@ Linux port of [Vega Scientific for Android](https://github.com/SimoesCTT/vega-ca
 the Casio fx-82MS-style scientific calculator by SimoesCTT (Americo Simoes).
 Same calculation model. The CLI is dependency-free Rust; the desktop GUI
 is standard-library Python/Tkinter driving the identical keystroke engine.
-Version 1.2.0 adds the GUI (1.1.0 shipped CLI only).
+Version 1.3.0: desktop GUI rebuilt to match the Android original exactly
+(14 rows x 5 keys, same colours, registers, statistics and regression).
+1.2.0 added the first GUI; 1.1.0 shipped CLI only.
 
 ## The model
 

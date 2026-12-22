@@ -1,6 +1,6 @@
 name: vega-calc
 base: core24
-version: '1.2.0'
+version: '1.3.0'
 summary: Vega Scientific calculator - keystroke state machine, no expression parser
 description: |
   Vega Scientific for Linux: a Casio fx-82MS-style scientific calculator

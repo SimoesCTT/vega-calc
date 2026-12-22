@@ -1,4 +1,4 @@
-"""Engine tests for the Vega GUI: same keystrokes, same answers as the CLI."""
+"""Engine tests for the Vega 1.3 GUI: Android key labels, Android answers."""
 import importlib.util
 import os
 import unittest
@@ -18,59 +18,56 @@ def run(*keys):
 
 
 class VegaGuiEngineTest(unittest.TestCase):
+    def test_version_and_layout(self):
+        self.assertEqual(vega.VERSION, "1.3.0")
+        self.assertEqual(len(vega.ROWS), 14)
+        self.assertTrue(all(len(row) == 5 for row in vega.ROWS))
+        self.assertEqual(vega.ROWS[0], ["SHIFT", "ALPHA", "MODE", "ON", "DEL"])
+        self.assertEqual(vega.ROWS[-1], ["HIST", "LAST", "CLR H", "Ans", "AC"])
+
     def test_left_to_right_no_precedence(self):
-        self.assertEqual(run("2", "+", "3", "*", "4", "="), "20")
-        self.assertEqual(run("1", "0", "-", "2", "*", "3", "="), "24")
-        self.assertEqual(run("2", "+", "3", "*", "4", "^", "2", "="), "400")
+        self.assertEqual(run("2", "+", "3", "×", "4", "="), "20")
+        self.assertEqual(run("1", "0", "−", "2", "×", "3", "="), "24")
 
-    def test_basic_and_repeated_equals(self):
-        self.assertEqual(run("7", "+", "8", "="), "15")
-        self.assertEqual(run("2", "2", "/", "7", "="), "3.142857143")
-        self.assertEqual(run("2", "+", "3", "=", "=", "="), "11")
-
-    def test_trig_degrees_and_shift(self):
+    def test_trig_and_shift_inverse(self):
         self.assertEqual(run("sin", "3", "0", "="), "0.5")
-        self.assertEqual(run("3", "0", "sin"), "0.5")
-        self.assertEqual(run("shift", "sin", "0", ".", "5", "="), "30")
+        self.assertEqual(run("SHIFT", "sin", "1", "="), "90")
 
-    def test_roots_logs_factorial(self):
-        self.assertEqual(run("sqrt", "9", "="), "3")
-        self.assertEqual(run("shift", "x2", "9", "="), "3")
+    def test_roots_logs_powers(self):
+        self.assertEqual(run("9", "√"), "3")
         self.assertEqual(run("log", "1", "0", "0", "0", "="), "3")
-        self.assertEqual(run("5", "fact"), "120")
-        self.assertEqual(run("shift", "inv", "5", "="), "120")
+        self.assertEqual(run("5", "x²"), "25")
+        self.assertEqual(run("2", "x³"), "8")
 
-    def test_combinatorics_and_root(self):
+    def test_combinatorics(self):
         self.assertEqual(run("5", "nCr", "2", "="), "10")
-        self.assertEqual(run("5", "shift", "nCr", "2", "="), "20")
-        self.assertEqual(run("2", "7", "shift", "^", "3", "="), "3")
+        self.assertEqual(run("5", "SHIFT", "nCr", "2", "="), "20")
 
-    def test_memory_ans_constants(self):
-        self.assertEqual(run("5", "m+", "ac", "rcl"), "5")
-        self.assertEqual(run("2", "+", "3", "=", "ans", "*", "4", "="), "20")
-        self.assertEqual(run("shift", "exp"), "3.14159265358979")
-        self.assertEqual(run("5", "m+", "shift", "M+", "ac", "rcl"), "0")
+    def test_memory_ans_registers(self):
+        self.assertEqual(run("5", "M+", "AC", "RCL"), "5")
+        self.assertEqual(run("2", "+", "3", "=", "Ans", "×", "4", "="), "20")
+        self.assertEqual(run("7", "STO", "A", "AC", "ALPHA", "A"), "7")
+
+    def test_statistics(self):
+        calc = vega.Calc()
+        for key in ("STAT", "2", "DT", "4", "DT", "x̄"):
+            calc.press(key)
+        self.assertEqual(calc.entry, "3")
+
+    def test_fraction_and_dms(self):
+        self.assertEqual(run("1", "÷", "3", "=", "a b/c"), "1/3")
+        self.assertEqual(run("1", ".", "5", "°′″"), "1°30'0\"")
 
     def test_error_and_recovery(self):
-        self.assertEqual(run("1", "/", "0", "="), "Math ERROR")
-        self.assertEqual(run("1", "/", "0", "=", "5", "+", "5", "="), "10")
+        self.assertEqual(run("1", "÷", "0", "="), "Math ERROR")
+        self.assertEqual(run("1", "÷", "0", "=", "5", "+", "5", "="), "10")
 
-    def test_polar_fraction_eng(self):
+    def test_history(self):
         calc = vega.Calc()
-        for key in ("3", "Pol", "4", "="):
+        for key in ("2", "+", "3", "=", "HIST"):
             calc.press(key)
-        self.assertEqual(calc.entry, "5")
-        calc.press("theta")
-        self.assertEqual(calc.entry, "53.13010235")
-        self.assertEqual(run("0", ".", "7", "5", "frac"), "3/4")
-        self.assertEqual(run("1", "2", "3", "4", "5", "6", "7", "eng"), "1.234567e6")
-
-    def test_display_and_pending(self):
-        calc = vega.Calc()
-        for key in ("2", "+"):
-            calc.press(key)
-        self.assertEqual(calc.display(), "[D 2 +] 2")
-        self.assertIn("DEG", calc.pending_text())
+        self.assertTrue(calc.history_visible)
+        self.assertEqual(calc.history[-1][1], "5")
 
 
 if __name__ == "__main__":
